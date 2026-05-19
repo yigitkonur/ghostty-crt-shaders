@@ -1,0 +1,73 @@
+{
+  "version": "0.1.0",
+  "schema": {
+    "colors": "Each color's tint is a GLSL vec3(r, g, b). Components > 1.0 are intentional (HDR-style; tonemap rolls them off).",
+    "tiers": "Per-tier knob defaults. Per-(color, tier) overrides win.",
+    "knobs": {
+      "MIX_ORIG":      "0..1 — fraction of the original cell RGB blended back into the tinted output. Higher = more readable colored UI.",
+      "TONEMAP_K":     "0..1 — Reinhard rolloff. c / (1 + c*K). Higher = bright bands roll off softer (instead of clamping to white).",
+      "BRIGHT_THRESH": "0..1 — luminance threshold for the glow bright-pass. Below this, cells barely contribute to glow.",
+      "GLOW_OFFSET":   "UV offset for 4 cardinal taps. 0.0015 ≈ 1.5 px on 1080p.",
+      "GLOW_CENTER_W": "Weight of the center tap in the phosphor glow sum.",
+      "GLOW_CROSS_W":  "Weight of each cardinal-neighbor tap. 4× this + GLOW_CENTER_W = total glow energy.",
+      "SCANLINE_AMP":  "0..1 — sine-wave scanline modulation amplitude. 0.02 = barely visible.",
+      "FLICKER_AMP":   "0..1 — 100 Hz mains-hum flicker amplitude. Keep tiny (0.01–0.02)."
+    }
+  },
+
+  "shader_defaults": {
+    "GLOW_OFFSET":   0.0015,
+    "GLOW_CENTER_W": 1.6,
+    "GLOW_CROSS_W":  0.45,
+    "SCANLINE_AMP":  0.02,
+    "FLICKER_AMP":   0.01
+  },
+
+  "tier_defaults": {
+    "readable": { "MIX_ORIG": 0.30, "TONEMAP_K": 0.50, "BRIGHT_THRESH": 0.35 },
+    "balanced": { "MIX_ORIG": 0.18, "TONEMAP_K": 0.30, "BRIGHT_THRESH": 0.25 },
+    "deep":     { "MIX_ORIG": 0.08, "TONEMAP_K": 0.20, "BRIGHT_THRESH": 0.15 }
+  },
+
+  "colors": {
+    "amber":   { "tint": "vec3(1.3, 0.75, 0.35)",  "vibe": "warm, Hercules era" },
+    "blue":    { "tint": "vec3(0.4, 0.8, 1.2)",    "vibe": "cool electric phosphor" },
+    "cyan":    { "tint": "vec3(0.35, 1.15, 1.15)", "vibe": "turquoise, sci-fi terminal" },
+    "green":   { "tint": "vec3(0.5, 1.0, 0.4)",    "vibe": "P1 / VT220 classic" },
+    "magenta": { "tint": "vec3(1.2, 0.4, 1.05)",   "vibe": "synthwave hot pink" },
+    "orange":  { "tint": "vec3(1.35, 0.55, 0.15)", "vibe": "halloween / Blade Runner" },
+    "paper":   { "tint": "vec3(1.05, 1.0, 0.92)",  "vibe": "Mac Plus warm-white, near 'no shader'" },
+    "pearl":   { "tint": "vec3(0.97, 1.0, 1.05)",  "vibe": "P4 cool-white, neutral" },
+    "purple":  { "tint": "vec3(0.85, 0.4, 1.2)",   "vibe": "vaporwave deep" },
+    "red":     { "tint": "vec3(1.3, 0.3, 0.2)",    "vibe": "radar / nightvision (eye-strain — readability knobs pushed)" },
+    "sepia":   { "tint": "vec3(1.15, 0.85, 0.55)", "vibe": "old-photo warm brown" }
+  },
+
+  "overrides": {
+    "red": {
+      "readable": { "MIX_ORIG": 0.40, "TONEMAP_K": 0.55 },
+      "balanced": { "MIX_ORIG": 0.25, "TONEMAP_K": 0.40 },
+      "deep":     { "MIX_ORIG": 0.12, "TONEMAP_K": 0.30 }
+    },
+    "orange": {
+      "readable": { "TONEMAP_K": 0.55 },
+      "balanced": { "MIX_ORIG": 0.20, "TONEMAP_K": 0.35 },
+      "deep":     { "MIX_ORIG": 0.10, "TONEMAP_K": 0.25 }
+    },
+    "paper": {
+      "readable": { "MIX_ORIG": 0.20 },
+      "balanced": { "MIX_ORIG": 0.10 },
+      "deep":     { "MIX_ORIG": 0.05 }
+    },
+    "pearl": {
+      "readable": { "MIX_ORIG": 0.20 },
+      "balanced": { "MIX_ORIG": 0.10 },
+      "deep":     { "MIX_ORIG": 0.05 }
+    },
+    "sepia": {
+      "readable": { "MIX_ORIG": 0.25 },
+      "balanced": { "MIX_ORIG": 0.15 },
+      "deep":     { "MIX_ORIG": 0.07 }
+    }
+  }
+}
