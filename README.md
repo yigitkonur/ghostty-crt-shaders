@@ -36,6 +36,12 @@ ghostty-crt list         # all colors + tiers
 
 Each command that changes the shader sends `SIGUSR2` to Ghostty so the change is live in under a second. If Ghostty isn't running, the change applies at next launch.
 
+### Live preview while picking
+
+When you run `ghostty-crt` with no arguments and `fzf` is installed, **every arrow keypress in the picker applies that color (or tier) live in Ghostty**. Walk the list — your terminal recolors in real time. Press <kbd>Enter</kbd> to keep the highlighted choice; press <kbd>Esc</kbd> to revert to whatever was active before you opened the picker.
+
+If `fzf` isn't installed the picker falls back to a numbered menu (no live preview).
+
 ## Colors
 
 | Color    | Vibe                                                     |

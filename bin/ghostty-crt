@@ -425,19 +425,79 @@ cmd_update() {
   cmd_install --refresh-shaders
 }
 
-# ─── Interactive picker ─────────────────────────────────────────────────────
+# ─── Internal preview helpers (used by interactive pickers) ─────────────────
+# These write the config block and SIGUSR2 Ghostty WITHOUT touching state.json,
+# so cursor-hover events don't poison the persisted "last picked" state.
+#
+# `cmd_preview_set` is exposed via the hidden subcommand `__preview-set` so
+# fzf --bind 'focus:execute-silent(...)' can call back into us.
+cmd_preview_set() {
+  local color="$1" tier="${2:-}"
+  # Be permissive: tier may be a vibe alias or empty (re-use last tier).
+  tier="$(resolve_tier "$tier")"
+  [[ -z "$tier" ]] && tier="$(state_get tier balanced)"
+  jq -e --arg c "$color" '.colors[$c]' "$PRESETS" >/dev/null 2>&1 || return 0
+  local cfg; cfg=$(config_path)
+  write_block "$cfg" "crt" "$color" "$tier" ""
+  # Quiet reload — no UI noise on every arrow keypress.
+  reload_ghostty >/dev/null 2>&1 || true
+}
+
+# Snapshot/restore the on-disk config block + Ghostty state. Used by pickers
+# to revert when the user presses Esc.
+snapshot_state() {
+  printf '%s\t%s\t%s\n' \
+    "$(state_get mode default)" \
+    "$(state_get color blue)" \
+    "$(state_get tier balanced)"
+}
+restore_state() {
+  local mode="$1" color="$2" tier="$3"
+  local cfg; cfg=$(config_path)
+  write_block "$cfg" "$mode" "$color" "$tier" ""
+  reload_ghostty >/dev/null 2>&1 || true
+}
+
+# ─── Interactive picker (live preview on hover, revert on Esc) ──────────────
 cmd_pick() {
+  local pre_mode pre_color pre_tier
+  IFS=$'\t' read -r pre_mode pre_color pre_tier < <(snapshot_state)
+
   local colors_list tiers_list color tier
-  colors_list=$(jq -r '.colors | to_entries[] | "\(.key)  \(.value.vibe)"' "$PRESETS")
-  tiers_list=$'readable  daily-driver legibility, CRT as ambient haze\nbalanced  clear CRT character, no blowouts\ndeep      monochrome phosphor, minimal compromise'
+  colors_list=$(jq -r '.colors | to_entries[] | "\(.key)\t\(.value.vibe)"' "$PRESETS" | column -ts$'\t')
+  tiers_list=$'readable\tdaily-driver legibility, CRT as ambient haze\nbalanced\tclear CRT character, no blowouts\ndeep\tmonochrome phosphor, minimal compromise'
+  tiers_list=$(printf '%s' "$tiers_list" | column -ts$'\t')
 
   if command -v fzf >/dev/null 2>&1; then
-    color=$(echo "$colors_list" | fzf --prompt="color > " --header="ghostty-crt: pick a color" | awk '{print $1}')
-    [[ -z "$color" ]] && { c_info "cancelled"; return 0; }
-    tier=$(echo "$tiers_list" | fzf --prompt="tier > " --header="ghostty-crt: pick a tier" | awk '{print $1}')
-    [[ -z "$tier" ]] && tier="$(state_get tier balanced)"
+    # Color picker — every arrow keypress applies that color (+ current tier).
+    color=$(printf '%s\n' "$colors_list" | fzf \
+        --prompt="color > " \
+        --header=$'↑↓ preview live · Enter to keep · Esc to revert' \
+        --bind "focus:execute-silent($SCRIPT_PATH __preview-set {1} $pre_tier)" \
+        --bind "load:execute-silent($SCRIPT_PATH __preview-set {1} $pre_tier)" \
+      | awk '{print $1}')
+
+    if [[ -z "$color" ]]; then
+      restore_state "$pre_mode" "$pre_color" "$pre_tier"
+      c_info "cancelled — restored $pre_mode mode / $pre_color / $pre_tier"
+      return 0
+    fi
+
+    # Tier picker — every arrow keypress applies that tier (with the just-picked color).
+    tier=$(printf '%s\n' "$tiers_list" | fzf \
+        --prompt="tier > " \
+        --header=$'↑↓ preview live · Enter to keep · Esc to revert' \
+        --bind "focus:execute-silent($SCRIPT_PATH __preview-set $color {1})" \
+        --bind "load:execute-silent($SCRIPT_PATH __preview-set $color {1})" \
+      | awk '{print $1}')
+
+    if [[ -z "$tier" ]]; then
+      restore_state "$pre_mode" "$pre_color" "$pre_tier"
+      c_info "cancelled — restored $pre_mode mode / $pre_color / $pre_tier"
+      return 0
+    fi
   else
-    # Numbered menu fallback.
+    # Numbered-menu fallback — no live preview (fzf isn't installed).
     echo "Pick a color:"
     local i=1
     declare -a c_names
@@ -463,7 +523,11 @@ cmd_pick() {
     tier="${t_names[$choice]:-balanced}"
   fi
 
-  cmd_set "$color" "$tier"
+  # Commit: persist to state.json + leave the already-applied shader in place.
+  state_set color "$color"
+  state_set tier  "$tier"
+  state_set mode  "crt"
+  c_ok "kept: $color / $tier"
 }
 
 # ─── Tune (override knobs over a preset) ────────────────────────────────────
@@ -563,6 +627,7 @@ case "${1:-}" in
   uninstall)      cmd_uninstall ;;
   doctor)         cmd_doctor ;;
   update)         cmd_update ;;
+  __preview-set)  shift; cmd_preview_set "$@" ;;
   version|--version|-V) echo "ghostty-crt $VERSION" ;;
   help|--help|-h)
     sed -n '1,/^set -euo pipefail$/p' "$SCRIPT_PATH" | sed -e 's|^# \{0,1\}||' -e '/^set/,$d'
