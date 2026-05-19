@@ -464,9 +464,16 @@ cmd_pick() {
   IFS=$'\t' read -r pre_mode pre_color pre_tier < <(snapshot_state)
 
   local colors_list tiers_list color tier
-  colors_list=$(jq -r '.colors | to_entries[] | "\(.key)\t\(.value.vibe)"' "$PRESETS" | column -ts$'\t')
-  tiers_list=$'readable\tdaily-driver legibility, CRT as ambient haze\nbalanced\tclear CRT character, no blowouts\ndeep\tmonochrome phosphor, minimal compromise'
-  tiers_list=$(printf '%s' "$tiers_list" | column -ts$'\t')
+  # Format key / vibe into two aligned columns. We do this with awk instead of
+  # `column -t` because BSD column on macOS hits a "line too long" bug on
+  # inputs as short as 11 lines × 65 chars.
+  colors_list=$(jq -r '.colors | to_entries[] | "\(.key)\t\(.value.vibe)"' "$PRESETS" \
+    | awk -F'\t' '{ printf "%-9s %s\n", $1, $2 }')
+  tiers_list=$(printf '%s\n' \
+    "readable	daily-driver legibility, CRT as ambient haze" \
+    "balanced	clear CRT character, no blowouts" \
+    "deep	monochrome phosphor, minimal compromise" \
+    | awk -F'\t' '{ printf "%-9s %s\n", $1, $2 }')
 
   if command -v fzf >/dev/null 2>&1; then
     # Color picker — every arrow keypress applies that color (+ current tier).
